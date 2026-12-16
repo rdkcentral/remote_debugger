@@ -93,7 +93,8 @@ char *replaceRRDLocation(char* commandStr, char* dirLocation)
             skiplen = matchptr - iterptr;
             strncpy(tempptr, iterptr, skiplen);
             tempptr += skiplen;
-            strncpy(tempptr, dirLocation, dirlen);
+                strncpy(tempptr, dirLocation, dirlen);
+                tempptr[dirlen] = '\0';
             tempptr += dirlen;
 
             iterptr = matchptr + deflen;

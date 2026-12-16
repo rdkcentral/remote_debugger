@@ -378,7 +378,9 @@ int rrd_archive_create(const char *source_dir, const char *working_dir, const ch
     if (stat(outpath, &st) != 0 || st.st_size == 0) {
         RDK_LOG(RDK_LOG_ERROR, LOG_REMDEBUG, "[%s] Archive validation failed: %s (empty or missing)\n",
                 __FUNCTION__, outpath);
-        return -3;
+        /* coverity[leaked_storage] - fd ownership transferred to gzdopen(out) at line 332;
+    gzclose(out) at line 375 already closed fd before this validation check */
+    return -3;
     }
     
     if (rc == 0) {

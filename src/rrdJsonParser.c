@@ -870,7 +870,7 @@ bool processAllDebugCommand(cJSON *jsoncfg, issueNodeData *issuestructNode, char
                  memset(issuetypearray[i],'\0',length);
 	         if(issuetypearray[i])
 	         {
-                     strncpy(issuetypearray[i], rfcbuf, strlen(rfcbuf));
+>>>                      strncpy(issuetypearray[i], rfcbuf, length - 1);
 		     /* Wstringop-overflow : strncat is to provide the length of the source argument rather than the remaining space in the destination.
 		      * Fix is to call the functions with the remaining space in the destination, with room for the terminating null byte */
 		     strncat(issuetypearray[i], RFC_DELIM, rfcDelimLen + 1);
