@@ -1,4 +1,4 @@
-name: L1 Unit Tests Remote Debugger
+name: L1-tests
 
 on:
   pull_request:
@@ -9,7 +9,7 @@ env:
   AUTOMATICS_PASSCODE: ${{ secrets.AUTOMATICS_PASSCODE }}
 
 jobs:
-  execute-unit-tests-on-pr:
+  L1-tests:
     name: Execute unit tests in gtest test suite
     runs-on: ubuntu-latest
     container:
