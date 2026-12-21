@@ -351,7 +351,15 @@ bool executeCommands(issueData *cmdinfo)
             {
                 RDK_LOG(RDK_LOG_INFO,LOG_REMDEBUG,"[%s:%d]: No MACRO found, proceeding with commands:%s \n",__FUNCTION__,__LINE__,cmdData->command);
             }
-
+            /*Prevents truncation of long paths*/
+			if (strlen(dirname) + strlen(RRD_OUTPUT_FILE) + 2 > sizeof(finalOutFile))
+            {
+                  RDK_LOG(RDK_LOG_ERROR, LOG_REMDEBUG, "Output file path exceeds buffer size\n");
+                  free(cmdData->rfcvalue);
+                  free(cmdData->command);
+                  free(cmdData);
+                  return false;
+            }
             strncpy(finalOutFile, dirname, sizeof(finalOutFile) - 1);
             finalOutFile[sizeof(finalOutFile) - 1] = '\0';
             strncat(finalOutFile,"/", sizeof(finalOutFile) - strlen(finalOutFile) - 1);
