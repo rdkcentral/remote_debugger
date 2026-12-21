@@ -32,7 +32,7 @@
 | Test functions (`test_*`) | 118 |
 | Mapped feature/test pairs | 19 / 22 |
 | Unmatched test files | 4 |
-| Line coverage (lcov) | 48.6% (1549 of 3185 lines) |
+| Line coverage (lcov) | 48.6% (1549 of 3187 lines) |
 
 > Function totals are read from lcov rather than inferred from a source-code heuristic.
 > Disabled test functions (skip markers or commented definitions): 0;
@@ -118,7 +118,7 @@
 | `rrdEventProcess.c` | 67.9% (239/352) | 81.8% (9/11) | `██████████████░░░░░░` |
 | `rrdJsonParser.c` | 80.0% (413/516) | 87.5% (14/16) | `████████████████░░░░` |
 | `rrdRunCmdThread.c` | 53.4% (117/219) | 60.0% (6/10) | `███████████░░░░░░░░░` |
-| `rrdCommandSanity.c` | 94.8% (73/77) | 100.0% (4/4) | `███████████████████░` |
+| `rrdCommandSanity.c` | 92.4% (73/79) | 100.0% (4/4) | `██████████████████░░` |
 | `rrdDynamic.c` | 40.4% (59/146) | 40.0% (2/5) | `████████░░░░░░░░░░░░` |
 | `rrdExecuteScript.c` | 94.1% (16/17) | 100.0% (2/2) | `███████████████████░` |
 | `rrdMsgPackDecoder.c` | 0.0% (0/321) | 0.0% (0/15) | `░░░░░░░░░░░░░░░░░░░░` |
