@@ -354,7 +354,7 @@ bool executeCommands(issueData *cmdinfo)
             /*Prevents truncation of long paths*/
 			if (strlen(dirname) + strlen(RRD_OUTPUT_FILE) + 2 > sizeof(finalOutFile))
             {
-                  RDK_LOG(RDK_LOG_ERROR, LOG_REMDEBUG, "Output file path exceeds buffer size\n");
+                  RDK_LOG(RDK_LOG_ERROR, LOG_REMDEBUG, "%s", "Output file path exceeds buffer size\n");
                   free(cmdData->rfcvalue);
                   free(cmdData->command);
                   free(cmdData);
