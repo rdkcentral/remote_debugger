@@ -86,7 +86,10 @@ char *replaceRRDLocation(char* commandStr, char* dirLocation)
        size_t diff = dirlen - deflen;
 
        if (cnt > 0 && diff > (SIZE_MAX - cmdlen - 1) / (size_t)cnt)
+       {
+           free(commandStr);
            return NULL;
+       }
 
        datalen = cmdlen + (size_t)cnt * diff;
      } 
