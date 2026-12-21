@@ -19,6 +19,7 @@
 
 #include "rrdCommandSanity.h"
 #include <ctype.h>
+#include <stdint.h>
 
 /*
  * @function updateBackgroundCmd
@@ -80,8 +81,21 @@ char *replaceRRDLocation(char* commandStr, char* dirLocation)
         iterptr = matchptr + deflen;
     }
 
-    datalen = cmdlen + cnt * (dirlen - deflen);
-    data = (char *) malloc( sizeof(char) * (datalen + 1) ); // allocate memory for updating directory location for MACRO commands
+    if (dirlen >= deflen)
+    {
+       size_t diff = dirlen - deflen;
+
+       if (cnt > 0 && diff > (SIZE_MAX - cmdlen - 1) / (size_t)cnt)
+           return NULL;
+
+       datalen = cmdlen + (size_t)cnt * diff;
+     } 
+     else
+     {
+       datalen = cmdlen - (size_t)cnt * (deflen - dirlen);
+     }
+ 
+     data = (char *) malloc( sizeof(char) * (datalen + 1) ); // allocate memory for updating directory location for MACRO commands
 
     if (data != NULL)
     {
@@ -93,8 +107,7 @@ char *replaceRRDLocation(char* commandStr, char* dirLocation)
             skiplen = matchptr - iterptr;
             strncpy(tempptr, iterptr, skiplen);
             tempptr += skiplen;
-                strncpy(tempptr, dirLocation, dirlen);
-                tempptr[dirlen] = '\0';
+            strncpy(tempptr, dirLocation, dirlen);
             tempptr += dirlen;
 
             iterptr = matchptr + deflen;
