@@ -152,6 +152,7 @@ void _pwrManagerEventHandler(const PowerController_PowerState_t currentState,
             newState != POWER_STATE_STANDBY_DEEP_SLEEP))
     {
         RDK_LOG(RDK_LOG_DEBUG, LOG_REMDEBUG, "[%s:%d]: Received state from Power Manager Current :[%d] New[%d] \n", __FUNCTION__, __LINE__, currentState, newState);
+#ifndef DISABLE_WEBCONFIG
         rbusError_t rc = RBUS_ERROR_BUS_ERROR;
         rbusValue_t value;
 	    rbusValue_Init(&value);
@@ -165,6 +166,7 @@ void _pwrManagerEventHandler(const PowerController_PowerState_t currentState,
         }
 #endif
 	RDK_LOG(RDK_LOG_INFO, LOG_REMDEBUG, "[%s:%d]: Invoking WebCfg Force Sync: %s... \n", __FUNCTION__, __LINE__, RRD_WEBCFG_FORCE_SYNC);
+#endif		
         RDK_LOG(RDK_LOG_DEBUG, LOG_REMDEBUG, "[%s:%d]: Copying Message Received to the queue.. \n", __FUNCTION__, __LINE__);
         sbuf = (data_buf *)malloc(sizeof(data_buf));
         if (!sbuf)
@@ -268,7 +270,7 @@ void _pwrManagerEventHandler(const char *owner, IARM_EventId_t eventId, void *da
 /*
  * @function  _rdmManagerEventHandler
  * @brief Receives the RDM Manager event and sends the value as a message in the message-queue
- *              to the thread function.
+ *              to the thread function. Rejects truncated payloads and unterminated strings.
  * @param const char *owner - Owner name of the event.
  *        IARM_EventId_t eventId - Event ID.
  *        void *data - Event data.
@@ -284,13 +286,31 @@ void _rdmManagerEventHandler(const char *owner, IARM_EventId_t eventId, void *da
 
     RDK_LOG(RDK_LOG_DEBUG, LOG_REMDEBUG, "[%s:%d]: ...Entering.. \n", __FUNCTION__, __LINE__);
 
+    if (owner == NULL)
+    {
+        RDK_LOG(RDK_LOG_ERROR, LOG_REMDEBUG, "[%s:%d]: Missing RDM event owner\n", __FUNCTION__, __LINE__);
+        return;
+    }
+
     if (strcmp(owner, IARM_BUS_RDMMGR_NAME) == 0)
     {
         RDK_LOG(RDK_LOG_INFO, LOG_REMDEBUG, "[%s:%d]: Received event for IARM_BUS_RDMMGR_NAME %s \n", __FUNCTION__, __LINE__, owner);
         if (eventId == IARM_BUS_RDMMGR_EVENT_APP_INSTALLATION_STATUS)
         {
             RDK_LOG(RDK_LOG_DEBUG, LOG_REMDEBUG, "[%s:%d]: Event ID found for IARM_BUS_RDMMGR_EVENT_APP_INSTALLATION_STATUS %d \n", __FUNCTION__, __LINE__, eventId);
+            if (data == NULL || len < sizeof(*eventData))
+            {
+                RDK_LOG(RDK_LOG_ERROR, LOG_REMDEBUG, "[%s:%d]: Invalid RDM event payload (length: %zu, required: %zu)\n",
+                        __FUNCTION__, __LINE__, len, sizeof(*eventData));
+                return;
+            }
             eventData = (IARM_Bus_RDMMgr_EventData_t *)data;
+            if (memchr(eventData->rdm_pkg_info.pkg_name, '\0', sizeof(eventData->rdm_pkg_info.pkg_name)) == NULL ||
+                memchr(eventData->rdm_pkg_info.pkg_inst_path, '\0', sizeof(eventData->rdm_pkg_info.pkg_inst_path)) == NULL)
+            {
+                RDK_LOG(RDK_LOG_ERROR, LOG_REMDEBUG, "[%s:%d]: Unterminated RDM event string field\n", __FUNCTION__, __LINE__);
+                return;
+            }
             cache = findPresentInCache(eventData->rdm_pkg_info.pkg_name);
             if (cache != NULL)
             {
@@ -337,7 +357,8 @@ void _rdmManagerEventHandler(const char *owner, IARM_EventId_t eventId, void *da
                         return;
                     }
                     RDK_LOG(RDK_LOG_DEBUG, LOG_REMDEBUG, "[%s:%d]: Cache.issueString=%s Cache.issueString.Len=%d\n", __FUNCTION__, __LINE__, cache->issueString, strlen(cache->issueString));
-                    strncpy((char *)sendbuf->mdata, cache->issueString, recPkgNamelen);
+                    strncpy((char *)sendbuf->mdata, cache->issueString, recPkgNamelen - 1);
+                    ((char *)sendbuf->mdata)[recPkgNamelen - 1] = '\0';
                     RDK_LOG(RDK_LOG_DEBUG, LOG_REMDEBUG, "[%s:%d]: IssueType: %s...\n", __FUNCTION__, __LINE__, (char *)sendbuf->mdata);
                     snprintf(sendbuf->jsonPath, strlen(eventData->rdm_pkg_info.pkg_inst_path) + rrdjsonlen + 1, "%s%s", eventData->rdm_pkg_info.pkg_inst_path, RRD_JSON_FILE);
                     sendbuf->inDynamic = true;

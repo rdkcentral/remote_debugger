@@ -23,6 +23,9 @@
 #include "rrdDynamic.h"
 #include "rrdEventProcess.h"
 #include "rrdInterface.h"
+#ifdef ENABLE_RDK_OTLP
+#include <rdk_otlp_instrumentation.h>
+#endif
 #ifdef USECOV
 #include <signal.h>
 #include <stdlib.h>
@@ -68,7 +71,11 @@ void *RRDEventThreadFunc(void *arg)
             processIssueTypeEvent(rbuf);
             break;
         case EVENT_WEBCFG_MSG:
+#ifndef DISABLE_WEBCONFIG
             processWebCfgTypeEvent(rbuf);
+#else
+            RRD_data_buff_deAlloc(rbuf);
+#endif
             break;
         case DEEPSLEEP_EVENT_MSG:
 #ifdef IARMBUS_SUPPORT
@@ -150,6 +157,9 @@ int main(int argc, char *argv[])
     pthread_t RRDTR69ThreadID;
 
     rdk_logger_init(DEBUG_INI_FILE);
+#ifdef ENABLE_RDK_OTLP
+    rdk_otlp_init("remotedebugger", "1.0");
+#endif
 #ifdef USECOV
     signal(SIGTERM, rrd_gcov_sigterm_handler);
 #endif
@@ -185,6 +195,9 @@ int main(int argc, char *argv[])
     RDK_LOG(RDK_LOG_DEBUG,LOG_REMDEBUG,"[%s:%d]:Stopping RDK Remote Debugger Daemon \n",__FUNCTION__,__LINE__);
     RRD_unsubscribe();
     RDK_LOG(RDK_LOG_DEBUG,LOG_REMDEBUG,"[%s:%d]:Stopped RDK Remote Debugger Daemon \n",__FUNCTION__,__LINE__);
+#ifdef ENABLE_RDK_OTLP
+    rdk_otlp_shutdown();
+#endif
 
     return 0;
 }
