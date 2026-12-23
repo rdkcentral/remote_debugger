@@ -1,6 +1,6 @@
 # Remote Debugger L2 Coverage Report
 
-**Generated:** 2026-11-26  
+**Generated:** 2026-12-23  
 **Component:** `remotedebugger` (`src/`)  
 **Test suite:** `test/functional-tests/`  
 **Coverage tool:** lcov (source-level instrumentation via `--coverage`)
@@ -13,14 +13,14 @@
 
 | Metric | Value |
 |---|:---:|
-| Source functions found | 133 |
-| Functions hit | 81 |
-| Functions not hit | 52 |
-| Current functional coverage | 60.9% |
+| Source functions found (lcov) | 131 |
+| Functions hit (lcov) | 82 |
+| Functions not hit (lcov) | 49 |
+| Current functional coverage (lcov) | 62.6% |
 | Target L2 functional coverage | ~100% |
 
-> Function coverage = functions called at least once during the L2 run (lcov `FNDA` > 0),
-> divided by all function definitions in `src/*.c`, including those compiled out by `#if`.
+> Function counts and hits use lcov FNF/FNH records from matched source files.
+> Source discovery includes C and C++ files under `src/**/*.{c,cc,cpp,cxx}`; coverage is limited to files recorded by lcov.
 
 **L2 Test Summary**
 
@@ -32,9 +32,9 @@
 | Test functions (`test_*`) | 118 |
 | Mapped feature/test pairs | 19 / 22 |
 | Unmatched test files | 4 |
-| Line coverage (lcov) | 48.6% (1541 of 3169 lines) |
+| Line coverage (lcov) | 48.6% (1557 of 3205 lines) |
 
-> Function definitions are discovered with a heuristic C source scan.
+> Function totals are read from lcov rather than inferred from a source-code heuristic.
 > Disabled test functions (skip markers or commented definitions): 0;
 > files with no enabled test functions: 0.
 > Test counts include skipped definitions and are not pass/fail results. Skip counts are
@@ -71,7 +71,8 @@
 
 > PASS means the test-definition count meets the scenario count, not that tests passed.
 > Matching uses the same relative directory and feature stem, with an optional
-> test_ prefix. Scenario Outline rows and parametrized cases are not expanded.
+> test_ prefix and explicit aliases for renamed test modules. Scenario Outline rows
+> and parametrized cases are not expanded.
 
 ### 2.2 Tests Exceeding Scenario Count
 
@@ -112,22 +113,24 @@
 
 | Module | Lines | Functions | Coverage Bar |
 |---|:---:|:---:|---|
-| `rrdMain.c` | 60.3% (38/63) | 75.0% (3/4) | `████████████░░░░░░░░` |
-| `rrdInterface.c` | 43.6% (189/433) | 63.6% (14/22) | `█████████░░░░░░░░░░░` |
-| `rrdEventProcess.c` | 67.8% (238/351) | 81.8% (9/11) | `██████████████░░░░░░` |
+| `rrdMain.c` | 60.3% (38/63) | 100.0% (4/4) | `████████████░░░░░░░░` |
+| `rrdInterface.c` | 43.7% (190/435) | 63.6% (14/22) | `█████████░░░░░░░░░░░` |
+| `rrdEventProcess.c` | 67.9% (239/352) | 81.8% (9/11) | `██████████████░░░░░░` |
 | `rrdJsonParser.c` | 80.0% (413/516) | 87.5% (14/16) | `████████████████░░░░` |
-| `rrdRunCmdThread.c` | 54.2% (115/212) | 60.0% (6/10) | `███████████░░░░░░░░░` |
-| `rrdCommandSanity.c` | 95.8% (69/72) | 100.0% (4/4) | `███████████████████░` |
+| `rrdRunCmdThread.c` | 53.4% (117/219) | 60.0% (6/10) | `███████████░░░░░░░░░` |
+| `rrdCommandSanity.c` | 83.5% (81/97) | 100.0% (4/4) | `█████████████████░░░` |
 | `rrdDynamic.c` | 40.4% (59/146) | 40.0% (2/5) | `████████░░░░░░░░░░░░` |
 | `rrdExecuteScript.c` | 94.1% (16/17) | 100.0% (2/2) | `███████████████████░` |
 | `rrdMsgPackDecoder.c` | 0.0% (0/321) | 0.0% (0/15) | `░░░░░░░░░░░░░░░░░░░░` |
 | `rrd_config.c` | 44.1% (105/238) | 70.0% (7/10) | `█████████░░░░░░░░░░░` |
 | `rrd_sysinfo.c` | 31.2% (35/112) | 33.3% (2/6) | `██████░░░░░░░░░░░░░░` |
 | `rrd_logproc.c` | 48.6% (36/74) | 75.0% (3/4) | `██████████░░░░░░░░░░` |
-| `rrd_archive.c` | 47.1% (128/272) | 72.7% (8/11) | `█████████░░░░░░░░░░░` |
+| `rrd_archive.c` | 47.1% (128/272) | 80.0% (8/10) | `█████████░░░░░░░░░░░` |
 | `rrd_upload.c` | 41.4% (53/128) | 71.4% (5/7) | `████████░░░░░░░░░░░░` |
-| `rrdIarmEvents.c` | 8.0% (12/150) | 20.0% (1/5) | `██░░░░░░░░░░░░░░░░░░` |
+| `rrdIarmEvents.c` | 7.9% (12/151) | 25.0% (1/4) | `██░░░░░░░░░░░░░░░░░░` |
 | `uploadRRDLogs.c` | 54.7% (35/64) | 100.0% (1/1) | `███████████░░░░░░░░░` |
+| `unittest/mocks/Client_Mock.cpp` | — | — | no data |
+| `unittest/rrdUnitTestRunner.cpp` | — | — | no data |
 
 > Only trace records matched to source files in this module contribute to line coverage.
 > Ambiguous source paths are excluded; keep source-relative paths in the tracefile.

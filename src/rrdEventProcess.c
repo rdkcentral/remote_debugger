@@ -150,8 +150,9 @@ void processIssueTypeEvent(data_buf *rbuf)
                     }
                     if (cmdBuff->mdata)
                     {
-                        strncpy((char *)cmdBuff->mdata, base, dataMsgLen);
-                        processIssueType(cmdBuff);
+                        strncpy((char *)cmdBuff->mdata, base, dataMsgLen - 1);
+                        ((char *)cmdBuff->mdata)[dataMsgLen - 1] = '\0';
+                    processIssueType(cmdBuff);
                     }
                     else
                     {
