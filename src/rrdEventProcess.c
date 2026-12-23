@@ -21,9 +21,6 @@
 #include "rrdJsonParser.h"
 #include "rrdEventProcess.h"
 #include "rrdInterface.h"
-#ifdef ENABLE_RDK_OTLP
-#include <rdk_otlp_instrumentation.h>
-#endif
 
 #define COMMAND_DELIM ';'
 #define RRD_TMP_DIR "/tmp/"
@@ -42,7 +39,6 @@ static void freeParsedJson(cJSON *jsonParsed);
  * @param data_buf *rbuf - Buffer containing event data and metadata.
  * @return void
  */
-#ifndef DISABLE_WEBCONFIG
 void processWebCfgTypeEvent(data_buf *rbuf)
 {
     RDK_LOG(RDK_LOG_DEBUG, LOG_REMDEBUG, "[%s:%d]: ...Entering.. \n", __FUNCTION__, __LINE__);
@@ -50,12 +46,10 @@ void processWebCfgTypeEvent(data_buf *rbuf)
     {
         decodeWebCfgData(rbuf->mdata);
         free(rbuf->mdata);
-		rbuf->mdata = NULL;
     }
     RDK_LOG(RDK_LOG_DEBUG, LOG_REMDEBUG, "[%s:%d]: ...Exiting...\n", __FUNCTION__, __LINE__);
     return;
 }
-#endif
 
 /*
  * @function processIssueTypeEvent
@@ -116,9 +110,6 @@ void processIssueTypeEvent(data_buf *rbuf)
                     }
                     dataMsgLen = strlen(base) + 1;
                     RRD_data_buff_init(cmdBuff, EVENT_MSG, RRD_DEEPSLEEP_INVALID_DEFAULT); /* Setting Deafult Values*/
-#ifdef ENABLE_RDK_OTLP
-                    strncpy(cmdBuff->traceparent, rbuf->traceparent, sizeof(cmdBuff->traceparent) - 1);
-#endif
                     cmdBuff->inDynamic = rbuf->inDynamic;
                     if(cmdBuff->inDynamic && rbuf->jsonPath)
                     {
@@ -150,9 +141,8 @@ void processIssueTypeEvent(data_buf *rbuf)
                     }
                     if (cmdBuff->mdata)
                     {
-                        strncpy((char *)cmdBuff->mdata, base, dataMsgLen - 1);
-                        ((char *)cmdBuff->mdata)[dataMsgLen - 1] = '\0';
-                    processIssueType(cmdBuff);
+                        strncpy((char *)cmdBuff->mdata, base, dataMsgLen);
+                        processIssueType(cmdBuff);
                     }
                     else
                     {
@@ -278,18 +268,17 @@ static void processIssueType(data_buf *rbuf)
                         {
                             //Remove the double quotes
                             size_t staticstrlen = strlen(staticprofiledata->command);
-                            const char *dynamiccmd = dynamicprofiledata->command;
+                            size_t dynamicstrlen = strlen(dynamicprofiledata->command);
                             if (staticstrlen > 0 && staticprofiledata->command[staticstrlen - 1] == '"') {
                                 staticprofiledata->command[staticstrlen - 1] = '\0';
                                 staticstrlen--; // Update length after removing trailing quote
                             }
-                            if (dynamiccmd[0] == '"') {
-                                dynamiccmd++; // Skip leading quote
+                            if (dynamicprofiledata->command[0] == '"') {
+                                dynamicprofiledata->command[0] = COMMAND_DELIM;
                             }
-                            RDK_LOG(RDK_LOG_DEBUG, LOG_REMDEBUG, "[%s:%d]: Static Profile Commands: %s, Dynamic Profile Commands: %s\n", __FUNCTION__, __LINE__, staticprofiledata->command, dynamiccmd);
+                            RDK_LOG(RDK_LOG_DEBUG, LOG_REMDEBUG, "[%s:%d]: Static Profile Commands: %s, Dynamic Profile Commands: %s\n", __FUNCTION__, __LINE__, staticprofiledata->command, dynamicprofiledata->command);
 
-                            // +2 for the ';' separator and the terminating NUL
-                            size_t appendstrlen = (staticstrlen + strlen(dynamiccmd) + 2);
+                            size_t appendstrlen = (staticstrlen + dynamicstrlen + 1);
                             char *appendcommandstr = (char *)realloc(staticprofiledata->command, appendstrlen);
                             if (appendcommandstr == NULL) {
                                 RDK_LOG(RDK_LOG_ERROR, LOG_REMDEBUG, "[%s:%d]: Memory Allocation Failed... \n", __FUNCTION__, __LINE__);
@@ -324,8 +313,7 @@ static void processIssueType(data_buf *rbuf)
                             }
                             else
                             {
-                                appendcommandstr[staticstrlen] = COMMAND_DELIM;
-                                strcpy(appendcommandstr + staticstrlen + 1, dynamiccmd);
+                                strcat(appendcommandstr, dynamicprofiledata->command);
                                 staticprofiledata->command = appendcommandstr;
                                 RDK_LOG(RDK_LOG_INFO, LOG_REMDEBUG, "[%s:%d]: Updated command after append from dynamic and static profile: %s \n", __FUNCTION__, __LINE__, staticprofiledata->command);
                                 RDK_LOG(RDK_LOG_DEBUG,LOG_REMDEBUG,"[%s:%d]: Executing Commands in Runtime Service... \n",__FUNCTION__,__LINE__);
@@ -466,12 +454,6 @@ static void processIssueTypeInStaticProfile(data_buf *rbuf, issueNodeData *pIssu
     cJSON *jsonParsed = NULL;
     bool isStaticIssue = false;
 
-#ifdef ENABLE_RDK_OTLP
-    if (rbuf->traceparent[0] != '\0')
-    {
-        rdk_otlp_start_child_from_traceparent(rbuf->traceparent, "remotedebugger.static_profile_resolution");
-    }
-#endif
     RDK_LOG(RDK_LOG_DEBUG, LOG_REMDEBUG, "[%s:%d]: ...Entering.. \n", __FUNCTION__, __LINE__);
     RDK_LOG(RDK_LOG_INFO, LOG_REMDEBUG, "[%s:%d]: Checking Static Profile... \n", __FUNCTION__, __LINE__);
 #if !defined(GTEST_ENABLE)
@@ -485,13 +467,6 @@ static void processIssueTypeInStaticProfile(data_buf *rbuf, issueNodeData *pIssu
     if (jsonParsed == NULL)
     { // Static Profile JSON Parsing or Read Fail
         RDK_LOG(RDK_LOG_ERROR, LOG_REMDEBUG, "[%s:%d]: Static Profile Parse/Read failed... %s\n", __FUNCTION__, __LINE__, RRD_JSON_FILE);
-    #ifdef ENABLE_RDK_OTLP
-        if (rbuf->traceparent[0] != '\0')
-        {
-            rdk_otlp_finish_child_span();
-        }
-        rbuf->traceparent[0] = '\0';
-    #endif
         processIssueTypeInInstalledPackage(rbuf, pIssueNode);
         RDK_LOG(RDK_LOG_ERROR, LOG_REMDEBUG, "[%s:%d]: ...Exiting...\n", __FUNCTION__, __LINE__);
         return;
@@ -505,25 +480,12 @@ static void processIssueTypeInStaticProfile(data_buf *rbuf, issueNodeData *pIssu
 	// CID 336988: Double free (USE_AFTER_FREE)
 	if(rbuf)
 	{
-#ifdef ENABLE_RDK_OTLP
-        if (rbuf->traceparent[0] != '\0')
-        {
-            rdk_otlp_finish_child_span();
-        }
-#endif
 	    checkIssueNodeInfo(pIssueNode, jsonParsed, rbuf, false, NULL); // sanity Check and Get Command List
 	}
     }
     else
     {
         RDK_LOG(RDK_LOG_DEBUG, LOG_REMDEBUG, "[%s:%d] Issue Data Not found in Static JSON File... \n", __FUNCTION__, __LINE__);
-    #ifdef ENABLE_RDK_OTLP
-        if (rbuf->traceparent[0] != '\0')
-        {
-            rdk_otlp_finish_child_span();
-        }
-        rbuf->traceparent[0] = '\0';
-    #endif
         processIssueTypeInInstalledPackage(rbuf, pIssueNode);
     }
 
@@ -540,6 +502,7 @@ issueData* processIssueTypeInDynamicProfileappend(data_buf *rbuf, issueNodeData 
     char *dynJSONPath = NULL;
     int rrdjsonlen = 0, persistentAppslen = 0, prefixlen = 0;
     bool isDynamicIssue = false;
+
 
     RDK_LOG(RDK_LOG_DEBUG, LOG_REMDEBUG, "[%s:%d]: ...Entering.. \n", __FUNCTION__, __LINE__);
     rrdjsonlen = strlen(RRD_JSON_FILE);
@@ -648,6 +611,7 @@ static void processIssueTypeInInstalledPackage(data_buf *rbuf, issueNodeData *pI
     char *dynJSONPath = NULL;
     int rrdjsonlen = 0, persistentAppslen = 0, prefixlen = 0, suffixlen = 0;
     bool isDynamicIssue = false;
+
 
     RDK_LOG(RDK_LOG_DEBUG, LOG_REMDEBUG, "[%s:%d]: ...Entering.. \n", __FUNCTION__, __LINE__);
 #if !defined(GTEST_ENABLE)
@@ -826,3 +790,4 @@ static int issueTypeSplitter(char *input_str, const char delimeter, char ***args
 
     return cnt;
 }
+

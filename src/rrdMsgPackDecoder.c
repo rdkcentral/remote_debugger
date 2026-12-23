@@ -23,8 +23,6 @@
 #include <stdarg.h>
 #include <ctype.h>
 #include <time.h>
-#include <limits.h>
-#include <stdint.h>
 #include "rrdMsgPackDecoder.h"
 #include "rrdCommon.h"
 
@@ -46,15 +44,29 @@ msgpack_object *__finder(const char *name,
     {
         if (MSGPACK_OBJECT_STR == map->ptr[i].key.type)
         {
-            if ((expect_type == map->ptr[i].val.type) &&
-               (0 == match(&(map->ptr[i]), name)))
+            if (expect_type == map->ptr[i].val.type)
             {
+                if (0 == match(&(map->ptr[i]), name))
+                {
                     return &map->ptr[i].val;
+                }
             }
-            
-         }
+            else if (MSGPACK_OBJECT_STR == map->ptr[i].val.type)
+            {
+                if (0 == strncmp(map->ptr[i].key.via.str.ptr, name, strlen(name)))
+                {
+                    return &map->ptr[i].val;
+                }
+            }
+            else
+            {
+                if (0 == strncmp(map->ptr[i].key.via.str.ptr, name, strlen(name)))
+                {
+                    return &map->ptr[i].val;
+                }
+            }
+        }
     }
-    
     errno = MISSING_ENTRY;
     return NULL;
 }
@@ -124,9 +136,9 @@ void *helper_convert(const void *buf, size_t len,
                 else if (NULL != wrapper && 0 != strcmp(wrapper, "parameters"))
                 {
                     inner = __finder(wrapper, expect_type, &msg.data.via.map);
-                    subdoc_name = __finder("subdoc_name", MSGPACK_OBJECT_STR, &msg.data.via.map);
-                    version = __finder("version", MSGPACK_OBJECT_POSITIVE_INTEGER, &msg.data.via.map);
-                    transaction_id = __finder("transaction_id", MSGPACK_OBJECT_POSITIVE_INTEGER, &msg.data.via.map);
+                    subdoc_name = __finder("subdoc_name", expect_type, &msg.data.via.map);
+                    version = __finder("version", expect_type, &msg.data.via.map);
+                    transaction_id = __finder("transaction_id", expect_type, &msg.data.via.map);
                     if (((NULL != inner) && (0 == (process)(p, 4, inner, subdoc_name, version, transaction_id))) ||
                         ((true == optional) && (NULL == inner)))
                     {
@@ -264,9 +276,8 @@ const char *remotedebuggerdoc_strerror(int errnum)
         {.v = OK, .txt = "No errors."},
         {.v = OUT_OF_MEMORY, .txt = "Out of memory."},
         {.v = INVALID_FIRST_ELEMENT, .txt = "Invalid first element."},
-        {.v = MISSING_ENTRY, .txt = "Missing required field."},
         {.v = INVALID_VERSION, .txt = "Invalid 'version' value."},
-        {.v = INVALID_OBJECT, .txt = "Invalid object."},
+        {.v = INVALID_OBJECT, .txt = "Invalid 'value' array."},
         {.v = 0, .txt = NULL}};
     int i = 0;
     while ((map[i].v != errnum) && (NULL != map[i].txt))
@@ -287,50 +298,16 @@ const char *remotedebuggerdoc_strerror(int errnum)
  * @param msgpack_object_array *arr - The msgpack array containing the issue types.
  * @return int - The required size of the issue type string.
  */
-size_t getReqTotalSizeOfIssueTypesStr(msgpack_object_array *arr)
+int getReqTotalSizeOfIssueTypesStr(msgpack_object_array *arr)
 {
-    size_t index = 0;
-	size_t size = 0;
+    int index = 0, size = 0;
     for(index = 0; index < arr->size; index++)
     {
         if(arr->ptr[index].type == MSGPACK_OBJECT_STR)
-        { 
-			RDK_LOG(RDK_LOG_DEBUG, LOG_REMDEBUG,
-                "index=%zu size=%zu curr=%zu\n",
-                index,
-                size,
-                (size_t)arr->ptr[index].via.str.size);
-			
-			if (SIZE_MAX - size < arr->ptr[index].via.str.size) 
-			{
-				RDK_LOG(RDK_LOG_ERROR, LOG_REMDEBUG,
-                    "OVERFLOW CHECK HIT size=%zu curr=%zu\n",
-                     size,
-                    (size_t)arr->ptr[index].via.str.size);
-                return 0;
-			}
+        {
             size += arr->ptr[index].via.str.size;
-			RDK_LOG(RDK_LOG_DEBUG, LOG_REMDEBUG,
-                "after add size=%zu\n",
-                size);
         }
     }
-	RDK_LOG(RDK_LOG_DEBUG, LOG_REMDEBUG,
-        "before final check size=%zu arrsize=%zu\n",
-        size,
-        (size_t)arr->size);
-	 if (SIZE_MAX - size < arr->size + 1)
-	 {
-		RDK_LOG(RDK_LOG_ERROR, LOG_REMDEBUG,
-        "FINAL OVERFLOW CHECK HIT size=%zu arrsize=%zu\n",
-        size,
-        (size_t)arr->size);
-        return 0;
-	 }
-    RDK_LOG(RDK_LOG_DEBUG, LOG_REMDEBUG,
-        "returning=%zu\n",
-        (size + arr->size + 1));
-
     return (size + arr->size + 1); /* Need to add Number of Required "," between each string*/
 }
 
@@ -345,8 +322,7 @@ int process_remotedebuggerparams(remotedebuggerparam_t *rrdParam, msgpack_object
 {
     int left = map->size;
     uint8_t objects_left = 1;
-    int index = 0;
-	size_t resultLen = 0;
+    int index = 0, resultLen = 0;
     msgpack_object_kv *p = NULL;
     msgpack_object_array *arr = NULL;
     p = map->ptr;
@@ -360,11 +336,7 @@ int process_remotedebuggerparams(remotedebuggerparam_t *rrdParam, msgpack_object
             {
                 arr = &p->val.via.array;
                 resultLen = getReqTotalSizeOfIssueTypesStr(arr);
-				if (resultLen == 0) {
-                     RDK_LOG(RDK_LOG_ERROR, LOG_REMDEBUG, "[%s:%d]: Invalid IssueType size\n", __FUNCTION__, __LINE__);
-                     return -1;
-                }
-                RDK_LOG(RDK_LOG_DEBUG, LOG_REMDEBUG, "[%s:%d]: Size:%zu \n", __FUNCTION__, __LINE__,resultLen);
+                RDK_LOG(RDK_LOG_DEBUG, LOG_REMDEBUG, "[%s:%d]: Size:%d \n", __FUNCTION__, __LINE__,resultLen);
                 rrdParam->length = resultLen;
 		rrdParam->commandList = (char *)calloc(resultLen + 1, sizeof(char));
                 if(rrdParam->commandList != NULL)
@@ -407,64 +379,23 @@ int process_remotedebuggerparams(remotedebuggerparam_t *rrdParam, msgpack_object
  */
 int process_remotedebuggerdoc(remotedebuggerdoc_t *ld, int num, ...)
 {
-    msgpack_object *obj;
-    msgpack_object *obj1;
-    msgpack_object *obj2;
-    msgpack_object *obj3;
-    msgpack_object_map *mapobj;
+    // To access the variable arguments use va_list
     va_list valist;
-
-    if (NULL == ld || 4 != num)
-    {
-        errno = INVALID_OBJECT;
-        return -1;
-    }
-
-    va_start(valist, num);
+    va_start(valist, num); // start of variable argument loop
     RDK_LOG(RDK_LOG_DEBUG, LOG_REMDEBUG, "[%s:%d]: ...Entering.. \n", __FUNCTION__, __LINE__);
 
-    obj = va_arg(valist, msgpack_object *);
-    obj1 = va_arg(valist, msgpack_object *);
-    obj2 = va_arg(valist, msgpack_object *);
-    obj3 = va_arg(valist, msgpack_object *);
-    va_end(valist);
+    msgpack_object *obj = va_arg(valist, msgpack_object *); // each usage of va_arg fn argument iterates by one time
+    msgpack_object_map *mapobj = &obj->via.map;
 
-    if (NULL == obj || NULL == obj1 || NULL == obj2 || NULL == obj3)
-    {
-        RDK_LOG(RDK_LOG_ERROR, LOG_REMDEBUG, "[%s:%d]: Missing required document field\n", __FUNCTION__, __LINE__);
-        errno = MISSING_ENTRY;
-        return -1;
-    }
-    if (MSGPACK_OBJECT_MAP != obj->type ||
-        (0 < obj->via.map.size && NULL == obj->via.map.ptr) ||
-        MSGPACK_OBJECT_STR != obj1->type ||
-        NULL == obj1->via.str.ptr)
-    {
-        RDK_LOG(RDK_LOG_ERROR, LOG_REMDEBUG, "[%s:%d]: Invalid document field type\n", __FUNCTION__, __LINE__);
-        errno = INVALID_OBJECT;
-        return -1;
-    }
-    if (MSGPACK_OBJECT_POSITIVE_INTEGER != obj2->type ||
-        MSGPACK_OBJECT_POSITIVE_INTEGER != obj3->type ||
-        UINT32_MAX < obj2->via.u64 || UINT16_MAX < obj3->via.u64)
-    {
-        RDK_LOG(RDK_LOG_ERROR, LOG_REMDEBUG, "[%s:%d]: Invalid version or transaction_id\n", __FUNCTION__, __LINE__);
-        errno = INVALID_VERSION;
-        return -1;
-    }
-
-    mapobj = &obj->via.map;
+    msgpack_object *obj1 = va_arg(valist, msgpack_object *);
     ld->subdoc_name = strndup(obj1->via.str.ptr, obj1->via.str.size);
-    if (NULL == ld->subdoc_name)
-    {
-        RDK_LOG(RDK_LOG_ERROR, LOG_REMDEBUG, "[%s:%d]: Memory Allocation Failed\n", __FUNCTION__, __LINE__);
-        errno = OUT_OF_MEMORY;
-        return -1;
-    }
 
+    msgpack_object *obj2 = va_arg(valist, msgpack_object *);
     ld->version = (uint32_t)obj2->via.u64;
 
+    msgpack_object *obj3 = va_arg(valist, msgpack_object *);
     ld->transaction_id = (uint16_t)obj3->via.u64;
+    va_end(valist); // End of variable argument loop
 
     ld->entries_count = 1;
     ld->param = (remotedebuggerparam_t *)malloc(sizeof(remotedebuggerparam_t));
@@ -503,7 +434,6 @@ int rollback_Debugger()
  * @param void *arg - Pointer to the execData structure to free.
  * @return void
  */
-#ifndef DISABLE_WEBCONFIG
 void FreeResources_RemoteDebugger(void *arg)
 {
 
@@ -566,7 +496,6 @@ pErr Process_RemoteDebugger_WebConfigRequest(void *Data)
 
     return retStatus;
 }
-#endif
 
 /*
  * @function get_base64_decodedbuffer
@@ -636,7 +565,6 @@ void PrepareDataToPush(remotedebuggerparam_t *param)
  * @param char *pString - The base64 encoded WebConfig data string.
  * @return int - Returns 0 on success, or -1 on failure.
  */
-#ifndef DISABLE_WEBCONFIG
 int decodeWebCfgData(char *pString)
 {
     char *decodeMsg = NULL;
@@ -727,4 +655,3 @@ int decodeWebCfgData(char *pString)
     RDK_LOG(RDK_LOG_DEBUG, LOG_REMDEBUG, "[%s:%d]: ...Exiting...\n", __FUNCTION__, __LINE__);
     return 0;
 }
-#endif

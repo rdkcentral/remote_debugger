@@ -85,31 +85,5 @@ AC_ARG_ENABLE([iarmbusSupport],
 esac],[iarmbusSupport=false])
 AM_CONDITIONAL([IARMBUS_ENABLE], [test x$iarmbusSupport = xtrue])
 
-# WebConfig Support
-AC_ARG_ENABLE([webconfig],
-[AS_HELP_STRING([--disable-webconfig], [disable WebConfig support])],
-[case "${enableval}" in
-  yes) webconfigSupport=true ;;
-  no)  webconfigSupport=false ;;
-  *)   AC_MSG_ERROR([bad value ${enableval} for --enable-webconfig]) ;;
-esac],[webconfigSupport=true])
-AM_CONDITIONAL([DISABLE_WEBCONFIG],[test "x$webconfigSupport" = "xfalse"])
-
-AC_ARG_ENABLE([rdk-otlp],
-        AS_HELP_STRING([--enable-rdk-otlp],[enable RDK OpenTelemetry instrumentation (default is no)]),
-        [
-          case "${enableval}" in
-           yes) RDK_OTLP_ENABLE=true
-                RDK_OTLP_CFLAGS="-DENABLE_RDK_OTLP"
-                RDK_OTLP_LDFLAGS="-lrdk_otlp" ;;
-           no) RDK_OTLP_ENABLE=false ;;
-          *) AC_MSG_ERROR([bad value ${enableval} for --enable-rdk-otlp]) ;;
-          esac
-        ],
-        [RDK_OTLP_ENABLE=false])
-AM_CONDITIONAL([RDK_OTLP_ENABLE], [test x$RDK_OTLP_ENABLE = xtrue])
-
 AC_SUBST(GTEST_ENABLE_FLAG)
-AC_SUBST(RDK_OTLP_CFLAGS)
-AC_SUBST(RDK_OTLP_LDFLAGS)
 AC_OUTPUT
