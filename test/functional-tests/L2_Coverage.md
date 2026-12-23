@@ -29,7 +29,7 @@
 | Feature files | 22 |
 | Feature scenarios | 103 |
 | Pytest files | 23 |
-| Test functions (`test_*`) | 118 |
+| Test functions (`test_*`) | 121 |
 | Mapped feature/test pairs | 19 / 22 |
 | Unmatched test files | 4 |
 | Line coverage (lcov) | 48.6% (1541 of 3169 lines) |
@@ -50,7 +50,7 @@
 |:---:|---|:---:|---|:---:|:---:|
 | 1 | `rrd_append_report.feature` | 4 | `test_rrd_append_report.py` | 7 | PASS |
 | 2 | `rrd_background_cmd_static_profile_report.feature` | 5 | `test_rrd_background_cmd_static_profile_report.py` | 5 | PASS |
-| 3 | `rrd_c_api_upload.feature` | 21 | `test_rrd_c_api_upload.py` | 5 | **GAP** (16 missing) |
+| 3 | `rrd_c_api_upload.feature` | 21 | `test_rrd_c_api_upload.py` | 8 | **GAP** (13 missing) |
 | 4 | `rrd_corrupted_static_profile_report.feature` | 4 | `test_rrd_corrupted_static_profile_report.py` | 4 | PASS |
 | 5 | `rrd_debug_report_upload.feature` | 6 | `test_rrd_debug_report_upload.py` | 6 | PASS |
 | 6 | `rrd_deepsleep_static_report.feature` | 2 | `test_rrd_deepsleep_static_report.py` | 5 | PASS |
@@ -67,7 +67,7 @@
 | 17 | `test_rrd_dynamic_profile_harmful_report.feature` | 5 | `test_rrd_dynamic_profile_harmful_report.py` | 7 | PASS |
 | 18 | `test_rrd_static_profile_report_with_suffix.feature` | 4 | `test_rrd_static_profile_report_with_suffix.py` | 5 | PASS |
 | 19 | `test_rrd_static_profile_report_with_suffix_negative_case.feature` | 4 | `test_rrd_static_profile_report_with_suffix_negative_case.py` | 5 | PASS |
-| | **Totals** | **90** | | **95** | |
+| | **Totals** | **90** | | **98** | |
 
 > PASS means the test-definition count meets the scenario count, not that tests passed.
 > Matching uses the same relative directory and feature stem, with an optional
@@ -232,7 +232,7 @@
 
 | Feature File | Scenarios | Tests | Missing |
 |---|:---:|:---:|:---:|
-| `rrd_c_api_upload.feature` | 21 | 5 | **16** |
+| `rrd_c_api_upload.feature` | 21 | 8 | **13** |
 | `rrd_start_control.feature` | 2 | 1 | **1** |
 
 **Orphan tests** (no feature file):
@@ -336,7 +336,7 @@
 | 1 | `test_rrd_append_dynamic_profile_static_notfound.py` | 7 |
 | 2 | `test_rrd_append_report.py` | 7 |
 | 3 | `test_rrd_background_cmd_static_profile_report.py` | 5 |
-| 4 | `test_rrd_c_api_upload.py` | 5 |
+| 4 | `test_rrd_c_api_upload.py` | 8 |
 | 5 | `test_rrd_corrupted_static_profile_report.py` | 4 |
 | 6 | `test_rrd_debug_report_upload.py` | 6 |
 | 7 | `test_rrd_deepsleep_static_report.py` | 5 |
@@ -356,4 +356,4 @@
 | 21 | `test_rrd_static_profile_report.py` | 5 |
 | 22 | `test_rrd_static_profile_report_with_suffix.py` | 5 |
 | 23 | `test_rrd_static_profile_report_with_suffix_negative_case.py` | 5 |
-| | **Total** | **118** |
+| | **Total** | **121** |
