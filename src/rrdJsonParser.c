@@ -21,15 +21,9 @@
 #include "rrdRunCmdThread.h"
 #include "rrdExecuteScript.h"
 #include "rrdCommandSanity.h"
-#ifdef ENABLE_RDK_OTLP
-#include <rdk_otlp_instrumentation.h>
-#endif
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <ctype.h>
-#include <errno.h>
-#include <fcntl.h>
-#include <unistd.h>
 /* Maximum suffix length, including the leading '_' character. */
 #define RRD_MAX_SUFFIX_LEN  9
 
@@ -170,100 +164,20 @@ int getParamcount(char *str)
     return total_node;
 }
 
-FILE *rrd_open_profile_file(const char *path)
-{
-    char *path_copy = NULL;
-    char *saveptr = NULL;
-    int fd = -1;
-    int saved_errno;
-    FILE *fp = NULL;
-    bool directory = true;
-
-    if (!path || path[0] == '\0')
-    {
-        errno = EINVAL;
-        goto fail;
-    }
-    path_copy = strdup(path);
-    if (!path_copy)
-    {
-        goto fail;
-    }
-    fd = open(path[0] == '/' ? "/" : ".", O_RDONLY | O_DIRECTORY | O_CLOEXEC);
-    for (char *component = strtok_r(path_copy, "/", &saveptr); ;)
-    {
-        struct stat st;
-        if (fd < 0 || fstat(fd, &st) != 0)
-        {
-            goto fail;
-        }
-        if ((st.st_uid != 0 && st.st_uid != geteuid()) ||
-            (directory ? !S_ISDIR(st.st_mode) : !S_ISREG(st.st_mode)))
-        {
-            errno = EPERM;
-            goto fail;
-        }
-        if (!directory)
-        {
-            break;
-        }
-        if (!component || strcmp(component, "..") == 0)
-        {
-            errno = EINVAL;
-            goto fail;
-        }
-        char *next = strtok_r(NULL, "/", &saveptr);
-        int child_fd = openat(fd, component, O_RDONLY | O_NOFOLLOW | O_CLOEXEC |
-                              (next ? O_DIRECTORY : O_NONBLOCK));
-        if (child_fd < 0)
-        {
-            goto fail;
-        }
-        close(fd);
-        fd = child_fd;
-        directory = next != NULL;
-        component = next;
-    }
-    fp = fdopen(fd, "r");
-    if (!fp)
-    {
-        goto fail;
-    }
-    free(path_copy);
-    return fp;
-
-fail:
-    saved_errno = errno;
-    if (fd >= 0)
-    {
-        close(fd);
-    }
-    free(path_copy);
-    RDK_LOG(RDK_LOG_ERROR, LOG_REMDEBUG, "[%s:%d]: Cannot securely open profile %s (errno: %d)\n",
-            __FUNCTION__, __LINE__, path ? path : "(null)", saved_errno);
-    errno = saved_errno;
-    return NULL;
-}
 /*
  * @function readJsonFile
  * @brief Reads the JSON file and stores the content in a character array.
- * @param const char *jsonfile - The name of the JSON file whose content is to be read.
+ * @param char *jsonfile - The name of the JSON file whose content is to be read.
  * @return char* - A string containing the JSON content, or NULL on failure.
  */
-char * readJsonFile(const char *jsonfile)
+char * readJsonFile(char *jsonfile)
 {
     FILE *fp = NULL;
     int ch_count = 0;
     char *jsonfile_content = NULL;
 
-    if (jsonfile == NULL)
-    {
-        RDK_LOG(RDK_LOG_ERROR, LOG_REMDEBUG, "[%s:%d]: Missing JSON profile path\n", __FUNCTION__, __LINE__);
-        return NULL;
-    }
-
     RDK_LOG(RDK_LOG_DEBUG,LOG_REMDEBUG,"[%s:%d]: Reading json config file %s \n",__FUNCTION__,__LINE__,jsonfile);
-    fp = rrd_open_profile_file(jsonfile);
+    fp = fopen(jsonfile, "r");
     if (fp == NULL)
     {
         RDK_LOG(RDK_LOG_ERROR,LOG_REMDEBUG,"[%s:%d]: Json File %s Read Failed!!! \n",__FUNCTION__,__LINE__,jsonfile);
@@ -474,9 +388,14 @@ issueData * getIssueCommandInfo(issueNodeData *issuestructNode, cJSON *jsoncfg, 
 {
     int nitems = 0, j = 0, ret = 0;
     issueData *issuestdata = NULL;
+    cJSON *sanity = NULL;
+    cJSON *check = NULL;
+    cJSON *cmdlist = NULL;
     cJSON *category = NULL;
     cJSON *type = NULL;
+    char *checkval = NULL;
     cJSON *elem = NULL;
+    char *tmpCommand = NULL;
 
     category = cJSON_GetObjectItem(jsoncfg, issuestructNode->Node);
     type = cJSON_GetObjectItem(category, issuestructNode->subNode);
@@ -503,14 +422,15 @@ issueData * getIssueCommandInfo(issueNodeData *issuestructNode, cJSON *jsoncfg, 
         }
         else if(elem && elem->type == cJSON_String)
         {
-            if (elem && cJSON_IsString(elem) && elem->valuestring)
+            tmpCommand = cJSON_Print(elem);
+            if(tmpCommand)
             {
-               if (issuestdata->command != NULL)
+                if(issuestdata->command != NULL)
                 {
-                   free(issuestdata->command);
+                    free(issuestdata->command); // Free previous command before overwriting
                 }
-
-                issuestdata->command = strdup(elem->valuestring);
+                issuestdata->command = strdup(tmpCommand);   // print command info from json file
+                cJSON_free(tmpCommand);
             }
         }
     }
@@ -523,7 +443,13 @@ issueData * getIssueCommandInfo(issueNodeData *issuestructNode, cJSON *jsoncfg, 
     }
     else
     {
-        ret = isCommandsValid(issuestdata->command);
+        sanity = cJSON_GetObjectItem(jsoncfg, "Sanity");
+        check = cJSON_GetObjectItem(sanity, "Check");
+        checkval = cJSON_Print(check);  // Print list of sanity commands received
+        RDK_LOG(RDK_LOG_DEBUG,LOG_REMDEBUG,"[%s:%d]: Reading Sanity Check Commands List: \n%s\n",__FUNCTION__,__LINE__,checkval);
+        cmdlist = cJSON_GetObjectItem(check, "Commands");
+        cJSON_free(checkval); // free sanity command list
+        ret = isCommandsValid(issuestdata->command, cmdlist);
         if(ret != 0)
         {
             RDK_LOG(RDK_LOG_ERROR,LOG_REMDEBUG,"[%s:%d]: Aborting Command execution due to Harmful commands!!!\n",__FUNCTION__,__LINE__);
@@ -559,11 +485,16 @@ bool invokeSanityandCommandExec(issueNodeData *issuestructNode, cJSON *jsoncfg, 
 {
     int nitems = 0, j = 0, ret = 0;
     issueData *issuestdata = NULL;
+    cJSON *sanity = NULL;
+    cJSON *check = NULL;
+    cJSON *cmdlist = NULL;
     cJSON *root = NULL;
     cJSON *category = NULL;
     cJSON *type = NULL;
+    char *checkval = NULL;
     cJSON *elem = NULL;
     bool exresult = false;
+    char *tmpCommand = NULL;
 
     if(deepSleepAwkEvnt)
     {
@@ -600,10 +531,18 @@ bool invokeSanityandCommandExec(issueNodeData *issuestructNode, cJSON *jsoncfg, 
         {
             issuestdata->timeout = elem->valueint;  // copy timeout info from json file
         }
-        else if(elem && elem->type == cJSON_String && elem->valuestring)
+        else if(elem && elem->type == cJSON_String)
         {
-            free(issuestdata->command);
-            issuestdata->command = strdup(elem->valuestring);
+	    tmpCommand = cJSON_Print(elem);
+	    if(tmpCommand)
+	    {
+               if(issuestdata->command != NULL)
+               {
+                   free(issuestdata->command); // Free previous command before overwriting
+               }
+               issuestdata->command = strdup(tmpCommand);   // print command info from json file
+               cJSON_free(tmpCommand);
+	    }
         }
     }
 
@@ -614,7 +553,22 @@ bool invokeSanityandCommandExec(issueNodeData *issuestructNode, cJSON *jsoncfg, 
     }
     else
     {
-        ret = isCommandsValid(issuestdata->command);
+        sanity = cJSON_GetObjectItem(jsoncfg, "Sanity");
+        check = cJSON_GetObjectItem(sanity, "Check");
+        checkval = cJSON_Print(check);  // Print list of sanity commands received
+        RDK_LOG(RDK_LOG_DEBUG,LOG_REMDEBUG,"[%s:%d]: Reading Sanity Check Commands List: \n%s\n",__FUNCTION__,__LINE__,checkval);
+	if(checkval ==NULL)
+	{
+	    RDK_LOG(RDK_LOG_DEBUG,LOG_REMDEBUG,"[%s:%d]: Entering checkval null case : \n",__FUNCTION__,__LINE__);
+            jsoncfg = readAndParseJSON(RRD_JSON_FILE);
+	    sanity = cJSON_GetObjectItem(jsoncfg, "Sanity");
+	    check = cJSON_GetObjectItem(sanity, "Check");
+            checkval = cJSON_Print(check);  // Print list of sanity commands received
+            RDK_LOG(RDK_LOG_DEBUG,LOG_REMDEBUG,"[%s:%d]: Reading Sanity Check Commands List: \n%s\n",__FUNCTION__,__LINE__,checkval);
+        }
+        cmdlist = cJSON_GetObjectItem(check, "Commands");
+        cJSON_free(checkval); // free sanity command list
+        ret = isCommandsValid(issuestdata->command, cmdlist);
         if(ret != 0)
         {
             RDK_LOG(RDK_LOG_ERROR,LOG_REMDEBUG,"[%s:%d]: Aborting Command execution due to Harmful commands!!!\n",__FUNCTION__,__LINE__);
@@ -672,26 +626,15 @@ void checkIssueNodeInfo(issueNodeData *issuestructNode, cJSON *jsoncfg, data_buf
     // Creating Directory for MainNode under /tmp/rrd Folder
     ctime = time (NULL);
     ltime = localtime (&ctime);
-    dlen=snprintf(outdir,sizeof(outdir),"%s%s-DebugReport-",RRD_OUTPUT_DIR,issuestructNode->Node);
+    dlen=snprintf(outdir,BUF_LEN_256,"%s%s-DebugReport-",RRD_OUTPUT_DIR,issuestructNode->Node);
     RDK_LOG(RDK_LOG_DEBUG,LOG_REMDEBUG,"[%s:%d]: debug print issuestructNode->Node: %s !!! \n",__FUNCTION__,__LINE__, issuestructNode->Node);
     if ((strcmp(issuestructNode->Node, DEEP_SLEEP_STR) == 0)|| (strcmp(issuestructNode->Node, "deepsleep")== 0))
     {
         isDeepSleepAwakeEventValid = true;    
     }
-	if (dlen < 0 || dlen >= (int)sizeof(outdir))
-    {
-        RDK_LOG(RDK_LOG_ERROR,
-             LOG_REMDEBUG,
-            "[%s:%d]: Output path truncated\n",
-            __FUNCTION__,
-            __LINE__);
-		free(rfcbuf);
-        rfcbuf = NULL;
-        return;
-    }
     strftime (outdir + dlen, sizeof(outdir) - dlen, "%Y-%m-%d-%H-%M-%S", ltime);
     RDK_LOG(RDK_LOG_DEBUG,LOG_REMDEBUG,"[%s:%d]: Creating Directory %s for Issue Category to store Output data...\n",__FUNCTION__,__LINE__,outdir);
-    if (mkdir(outdir,0700) != 0)
+    if (mkdir(outdir,0777) != 0)
     {
         RDK_LOG(RDK_LOG_ERROR,LOG_REMDEBUG,"[%s:%d]: %s Directory creation failed!!!\n",__FUNCTION__,__LINE__,outdir);
         free(rfcbuf); // free duplicated rfc data
@@ -708,12 +651,6 @@ void checkIssueNodeInfo(issueNodeData *issuestructNode, cJSON *jsoncfg, data_buf
         RDK_LOG(RDK_LOG_DEBUG,LOG_REMDEBUG,"[%s:%d]: Change directory %s\n",__FUNCTION__,__LINE__,outdir);
         if(chdir(outdir) == 0) /* Change Directory Success */
 	{
-#ifdef ENABLE_RDK_OTLP
-            if (buff->traceparent[0] != '\0' && !buff->inDynamic && !buff->appendMode)
-            {
-                rdk_otlp_start_child_from_traceparent(buff->traceparent, "remotedebugger.command_preparation_and_execution");
-            }
-#endif
             if (issuestructNode->subNode != NULL)
             {
                 // Execute the command for received Issue Type of the Issue Category
@@ -740,12 +677,6 @@ void checkIssueNodeInfo(issueNodeData *issuestructNode, cJSON *jsoncfg, data_buf
             {
                 execstatus = processAllDebugCommand(jsoncfg, issuestructNode, rfcbuf);
             }
-#ifdef ENABLE_RDK_OTLP
-            if (buff->traceparent[0] != '\0' && !buff->inDynamic && !buff->appendMode)
-            {
-                rdk_otlp_finish_child_span();
-            }
-#endif
 
             // Invoke Upload Script to perform S3 Log upload
             if (!execstatus)
@@ -773,19 +704,7 @@ void checkIssueNodeInfo(issueNodeData *issuestructNode, cJSON *jsoncfg, data_buf
                 }
                 else
                 {
-#ifdef ENABLE_RDK_OTLP
-                    if (buff->traceparent[0] != '\0' && !buff->inDynamic && !buff->appendMode)
-                    {
-                        rdk_otlp_start_child_from_traceparent(buff->traceparent, "remotedebugger.report_upload");
-                    }
-#endif
                     status = uploadDebugoutput(outdir, tarName);
-#ifdef ENABLE_RDK_OTLP
-                    if (buff->traceparent[0] != '\0' && !buff->inDynamic && !buff->appendMode)
-                    {
-                        rdk_otlp_finish_child_span();
-                    }
-#endif
                 }
                 if(status != 0)
                 {
@@ -815,7 +734,7 @@ void checkIssueNodeInfo(issueNodeData *issuestructNode, cJSON *jsoncfg, data_buf
             free(buff->suffix); // free suffix
             buff->suffix = NULL;
 	}
-	}
+    }
 }
 
 /*
@@ -867,10 +786,10 @@ bool processAllDebugCommand(cJSON *jsoncfg, issueNodeData *issuestructNode, char
 	    {
                 length = strlen(rfcbuf) + rfcDelimLen + strlen(issuearray[i]->string) + 1;
                 issuetypearray[i] = (char *)malloc(length * sizeof(char));
+                 memset(issuetypearray[i],'\0',length);
 	         if(issuetypearray[i])
 	         {
-				         memset(issuetypearray[i],'\0',length);
-                         strncpy(issuetypearray[i], rfcbuf, length - 1);
+                     strncpy(issuetypearray[i], rfcbuf, strlen(rfcbuf));
 		     /* Wstringop-overflow : strncat is to provide the length of the source argument rather than the remaining space in the destination.
 		      * Fix is to call the functions with the remaining space in the destination, with room for the terminating null byte */
 		     strncat(issuetypearray[i], RFC_DELIM, rfcDelimLen + 1);

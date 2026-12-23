@@ -32,7 +32,7 @@ extern "C"
 
 int updateBackgroundCmd(char * str);
 char *replaceRRDLocation(char* commandStr, char* dirLocation);
-int isCommandsValid(char *issuecmd);
+int isCommandsValid(char *issuecmd,cJSON *sanitylist);
 
 #ifdef __cplusplus
 }

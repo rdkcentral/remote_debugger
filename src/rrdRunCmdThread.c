@@ -305,7 +305,7 @@ bool executeCommands(issueData *cmdinfo)
         len=snprintf(dirname,BUF_LEN_256,"%s_%lu_",cmdData->rfcvalue,RRDCmdThreadID);
         strftime (dirname + len, sizeof(dirname) - len, "%Y-%m-%d-%H-%M-%S", loc_time);
         RDK_LOG(RDK_LOG_DEBUG,LOG_REMDEBUG,"[%s:%d]: Creating Directory %s for Storing Output data...\n",__FUNCTION__,__LINE__,dirname);
-        if (mkdir(dirname,0700) != 0)
+        if (mkdir(dirname,0777) != 0)
         {
            RDK_LOG(RDK_LOG_ERROR,LOG_REMDEBUG,"[%s:%d]: %s Directory creation failed!!!\n",__FUNCTION__,__LINE__,dirname);
            free(cmdData->rfcvalue); // free rfcvalue received from RRDEventThreadFunc
@@ -351,19 +351,10 @@ bool executeCommands(issueData *cmdinfo)
             {
                 RDK_LOG(RDK_LOG_INFO,LOG_REMDEBUG,"[%s:%d]: No MACRO found, proceeding with commands:%s \n",__FUNCTION__,__LINE__,cmdData->command);
             }
-            /*Prevents truncation of long paths*/
-			if (strlen(dirname) + strlen(RRD_OUTPUT_FILE) + 2 > sizeof(finalOutFile))
-            {
-                  RDK_LOG(RDK_LOG_ERROR, LOG_REMDEBUG, "%s", "Output file path exceeds buffer size\n");
-                  free(cmdData->rfcvalue);
-                  free(cmdData->command);
-                  free(cmdData);
-                  return false;
-            }
-            strncpy(finalOutFile, dirname, sizeof(finalOutFile) - 1);
-            finalOutFile[sizeof(finalOutFile) - 1] = '\0';
+
+            strncpy(finalOutFile, dirname, strlen(dirname) + 1);
             strncat(finalOutFile,"/", sizeof(finalOutFile) - strlen(finalOutFile) - 1);
-            strncat(finalOutFile,RRD_OUTPUT_FILE, sizeof(finalOutFile) - strlen(finalOutFile) - 1);
+            strncat(finalOutFile,RRD_OUTPUT_FILE, strlen(RRD_OUTPUT_FILE) + 1);
 
             /* Open debug_output.txt file*/
             filePointer = fopen(finalOutFile, "w+");

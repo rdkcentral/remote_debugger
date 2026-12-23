@@ -21,17 +21,11 @@
 #include "rrdInterface.h"
 #include "rrdRbus.h"
 #include "rrdRunCmdThread.h"
-#include "rrdJsonParser.h"
 #include <fcntl.h>
 #include <unistd.h>
 #include <sys/stat.h>
-#ifdef ENABLE_RDK_OTLP
-#include <rdk_otlp_instrumentation.h>
-#endif
 #if !defined(GTEST_ENABLE)
-#ifndef DISABLE_WEBCONFIG
 #include "webconfig_framework.h"
-#endif
 
 extern int msqid;
 #else
@@ -39,9 +33,7 @@ int msqid = 0;
 key_t key = 1234;
 #endif
 #define RRD_TMP_DIR "/tmp/"
-#ifndef DISABLE_WEBCONFIG
 uint32_t gWebCfgBloBVersion = 0;
-#endif
 rbusHandle_t    rrdRbusHandle;
 
 // File-local storage for profile category
@@ -153,17 +145,14 @@ int RRD_subscribe()
     subscriptions[0].handler  = _remoteDebuggerEventHandler;
     subscriptions[0].userData = NULL;
 
-#ifndef DISABLE_WEBCONFIG
     subscriptions[1].eventName = RRD_WEBCFG_ISSUE_EVENT;
     subscriptions[1].filter = NULL;
     subscriptions[1].duration = 0;
     subscriptions[1].handler  = _remoteDebuggerWebCfgDataEventHandler;
     subscriptions[1].userData = NULL;
-#endif
 
 #ifdef IARMBUS_SUPPORT
 #ifdef USE_L2_SUPPORT
-#ifndef DISABLE_WEBCONFIG
    subscriptions[2].eventName = RDM_DOWNLOAD_EVENT;
    subscriptions[2].filter = NULL;
    subscriptions[2].duration = 0;
@@ -171,36 +160,15 @@ int RRD_subscribe()
    subscriptions[2].userData = NULL;
    ret = rbusEvent_SubscribeEx(rrdRbusHandle, subscriptions, 3, 60);
 #else
-    subscriptions[1].eventName = RDM_DOWNLOAD_EVENT;
-    subscriptions[1].filter = NULL;
-    subscriptions[1].duration = 0;
-    subscriptions[1].handler  = _rdmDownloadEventHandler;
-    subscriptions[1].userData = NULL;
-    ret = rbusEvent_SubscribeEx(rrdRbusHandle, subscriptions, 2, 60);
-#endif
-#else
-#ifndef DISABLE_WEBCONFIG
    ret = rbusEvent_SubscribeEx(rrdRbusHandle, subscriptions, 2, 60);
-#else
-    ret = rbusEvent_SubscribeEx(rrdRbusHandle, subscriptions, 1, 60);
-#endif
 #endif
 #else
-#ifndef DISABLE_WEBCONFIG
    subscriptions[2].eventName = RDM_DOWNLOAD_EVENT;
    subscriptions[2].filter = NULL;
    subscriptions[2].duration = 0;
    subscriptions[2].handler  = _rdmDownloadEventHandler;
    subscriptions[2].userData = NULL;
    ret = rbusEvent_SubscribeEx(rrdRbusHandle, subscriptions, 3, 60);
-#else
-    subscriptions[1].eventName = RDM_DOWNLOAD_EVENT;
-    subscriptions[1].filter = NULL;
-    subscriptions[1].duration = 0;
-    subscriptions[1].handler  = _rdmDownloadEventHandler;
-    subscriptions[1].userData = NULL;
-    ret = rbusEvent_SubscribeEx(rrdRbusHandle, subscriptions, 2, 60);
-#endif
 #endif
 #endif
     if(ret != 0)
@@ -230,9 +198,7 @@ int RRD_subscribe()
         RDK_LOG(RDK_LOG_DEBUG, LOG_REMDEBUG, "[%s:%d]: SUCCESS: RBUS profile data elements registered\n", __FUNCTION__, __LINE__);
     }
 
-#ifndef DISABLE_WEBCONFIG
     webconfigFrameworkInit();
-#endif
     RDK_LOG(RDK_LOG_DEBUG, LOG_REMDEBUG, "[%s:%d]: ...Exiting.. \n", __FUNCTION__, __LINE__);
     return ret;
 }
@@ -257,7 +223,6 @@ bool checkAppendRequest(char *issueRequest)
     return false;
 }
 
-#ifndef DISABLE_WEBCONFIG
 void webconfigFrameworkInit()
 {
     char *sub_doc = "remotedebugger";
@@ -265,8 +230,7 @@ void webconfigFrameworkInit()
     blobRegInfo *blobData;
     blobData = (blobRegInfo*) malloc( sizeof(blobRegInfo));
     memset(blobData, 0, sizeof(blobRegInfo));
-    strncpy( blobData->subdoc_name, sub_doc, sizeof(blobData->subdoc_name) - 1);
-    blobData->subdoc_name[sizeof(blobData->subdoc_name) - 1] = '\0';
+    strncpy( blobData->subdoc_name, sub_doc, strlen(sub_doc) + 1);
 
     register_sub_docs(blobData, 1 /*SubDoc Count*/, NULL, NULL);
 }
@@ -282,7 +246,6 @@ int setBlobVersion(char* subdoc,uint32_t version)
         gWebCfgBloBVersion = version;
         return 0;
 }
-#endif
 
 void RRDMsgDeliver(int msgqid, data_buf *sbuf)
 {
@@ -321,9 +284,6 @@ void RRD_data_buff_init(data_buf *sbuf, message_type_et sndtype, deepsleep_event
     sbuf->appendMode = false;
     sbuf->dsEvent = deepSleepEvent;
     sbuf->suffix = NULL;
-#ifdef ENABLE_RDK_OTLP
-    sbuf->traceparent[0] = '\0';
-#endif
 }
 
 /*Function:  RRD_data_buff_deAlloc
@@ -391,8 +351,7 @@ void _rdmDownloadEventHandler(rbusHandle_t handle, rbusEvent_t const* event, rbu
     {
         return;
     }
-    strncpy(pkg_name, RDM_PKG_PREFIX, len - 1);
-    pkg_name[len - 1] = '\0';
+    strncpy(pkg_name, RDM_PKG_PREFIX, strlen(RDM_PKG_PREFIX) + 1);
     strncat(pkg_name, issue, len - strlen(RDM_PKG_PREFIX) - 1);
     RDK_LOG(RDK_LOG_DEBUG,LOG_REMDEBUG,"[%s:%d]: pkg_name : [%s]\n",  __FUNCTION__, __LINE__, pkg_name);
 
@@ -462,13 +421,9 @@ void _rdmDownloadEventHandler(rbusHandle_t handle, rbusEvent_t const* event, rbu
 void _remoteDebuggerEventHandler(rbusHandle_t handle, rbusEvent_t const* event, rbusEventSubscription_t* subscription)
 {
     char *dataMsg = NULL;
-#ifdef ENABLE_RDK_OTLP
-    char traceparent[RRD_TRACE_CONTEXT_MAX] = {0};
-    char tracestate[RRD_TRACE_CONTEXT_MAX] = {0};
-#endif
     RDK_LOG(RDK_LOG_DEBUG, LOG_REMDEBUG, "[%s:%d]: ...Entering... \n", __FUNCTION__, __LINE__);
 
-	(void)(handle);
+    (void)(handle);
     (void)(subscription);
 
     rbusValue_t value = rbusObject_GetValue(event->data, "value");
@@ -496,41 +451,13 @@ void _remoteDebuggerEventHandler(rbusHandle_t handle, rbusEvent_t const* event, 
     }
     else
     {
-#ifdef ENABLE_RDK_OTLP
-        if (rbusHandle_GetTraceContextAsString(handle, traceparent, sizeof(traceparent), tracestate, sizeof(tracestate)) == RBUS_ERROR_SUCCESS && traceparent[0] != '\0')
-        {
-            rdk_otlp_start_child_from_traceparent(traceparent, "remotedebugger.rbus_callback");
-        }
-        if (traceparent[0] != '\0')
-        {
-            rdk_otlp_finish_child_span();
-        }
-        data_buf *sbuf = (data_buf *)malloc(sizeof(data_buf));
-        if (sbuf)
-        {
-            RRD_data_buff_init(sbuf, EVENT_MSG, RRD_DEEPSLEEP_INVALID_DEFAULT);
-            sbuf->mdata = dataMsg;
-            strncpy(sbuf->traceparent, traceparent, sizeof(sbuf->traceparent) - 1);
-            if (checkAppendRequest(sbuf->mdata))
-            {
-                sbuf->appendMode = true;
-            }
-            RRDMsgDeliver(msqid, sbuf);
-        }
-        else
-        {
-            free(dataMsg);
-        }
-    #else
         pushIssueTypesToMsgQueue(dataMsg, EVENT_MSG);
-#endif
         /* coverity[leaked_storage] */
     }
 
     RDK_LOG(RDK_LOG_DEBUG, LOG_REMDEBUG, "[%s:%d]: ...Exiting...\n", __FUNCTION__, __LINE__);
 }
 
-#ifndef DISABLE_WEBCONFIG
 void _remoteDebuggerWebCfgDataEventHandler(rbusHandle_t handle, rbusEvent_t const* event, rbusEventSubscription_t* subscription)
 {
     char *inString = NULL;
@@ -543,32 +470,19 @@ void _remoteDebuggerWebCfgDataEventHandler(rbusHandle_t handle, rbusEvent_t cons
     RDK_LOG(RDK_LOG_DEBUG, LOG_REMDEBUG, "[%s:%d]: ...Entering... \n", __FUNCTION__, __LINE__);
     RDK_LOG(RDK_LOG_INFO, LOG_REMDEBUG, "[%s:%d]: Received event for RRD_WEBCFG_ISSUE_EVENT %s \n", __FUNCTION__, __LINE__, RRD_WEBCFG_ISSUE_EVENT);
     if (value)
-	{
-        RDK_LOG(RDK_LOG_DEBUG, LOG_REMDEBUG,
-            "[%s:%d]: Data from TR69 Parameter for REMOTE_DEBUGGER_WEBCFGDATA %s \n",
-            __FUNCTION__, __LINE__,
-            rbusValue_ToString(value, NULL, 0));
-
-      const char *str = rbusValue_GetString(value, NULL);
-
-        if (str)
+    {
+        RDK_LOG(RDK_LOG_DEBUG, LOG_REMDEBUG, "[%s:%d]: Data from TR69 Parameter for REMOTE_DEBUGGER_WEBCFGDATA %s \n", __FUNCTION__, __LINE__, 
+			                        rbusValue_ToString(value, NULL, 0));
+        int len = strlen(rbusValue_GetString(value, NULL));
+        inString = (char *)calloc(1, len);
+        if(inString)
         {
-            size_t len = strlen(str) + 1;
-
-             inString = (char *)calloc(1, len);
-
-            if (inString)
-            {
-                strncpy(inString, str, len - 1);
-                inString[len - 1] = '\0';
-
-                pushIssueTypesToMsgQueue(inString, EVENT_WEBCFG_MSG);
-            }
-         }
-      }
+            strncpy(inString, rbusValue_GetString(value, NULL), len);
+            pushIssueTypesToMsgQueue(inString, EVENT_WEBCFG_MSG);
+        }
+    }
     RDK_LOG(RDK_LOG_DEBUG, LOG_REMDEBUG, "[%s:%d]: ...Exit... \n", __FUNCTION__, __LINE__);
 }
-#endif
 #endif
 void pushIssueTypesToMsgQueue(char *issueTypeList, message_type_et sndtype)
 {
@@ -587,14 +501,13 @@ void pushIssueTypesToMsgQueue(char *issueTypeList, message_type_et sndtype)
         {
             RDK_LOG(RDK_LOG_DEBUG, LOG_REMDEBUG, "[%s:%d]:Received command apppend request for the issue \n", __FUNCTION__, __LINE__);
             sbuf->appendMode = true;
-        }
+        }	
         RRDMsgDeliver(msqid, sbuf);
         RDK_LOG(RDK_LOG_INFO, LOG_REMDEBUG, "[%s:%d]: SUCCESS: Message sending Done, ID=%d MSG=%s Size=%d Type=%u AppendMode=%d! \n", __FUNCTION__, __LINE__, msqid, sbuf->mdata, strlen(sbuf->mdata), sbuf->mtype, sbuf->appendMode);
     }
 }
 
 /*Function: RRD_unsubscribe
-
  *Details: This helps to perform Bus disconnect/terminate and unregister event handler.
  *Input: NULL
  *Output: 0 for success and non-zero for failure
@@ -615,31 +528,10 @@ int RRD_unsubscribe()
     RDK_LOG(RDK_LOG_DEBUG, LOG_REMDEBUG, "[%s:%d]: SUCCESS: IARM_Bus Unsubscribe done!\n", __FUNCTION__, __LINE__);
 #endif
 #if !defined(GTEST_ENABLE)
-#ifdef IARMBUS_SUPPORT
-#ifdef USE_L2_SUPPORT
-#ifndef DISABLE_WEBCONFIG
     ret = rbusEvent_UnsubscribeEx(rrdRbusHandle, subscriptions, 3);
-#else
-    ret = rbusEvent_UnsubscribeEx(rrdRbusHandle, subscriptions, 2);
-#endif
-#else
-#ifndef DISABLE_WEBCONFIG
-    ret = rbusEvent_UnsubscribeEx(rrdRbusHandle, subscriptions, 2);
-#else
-    ret = rbusEvent_UnsubscribeEx(rrdRbusHandle, subscriptions, 1);
-#endif
-#endif
-#else
-#ifndef DISABLE_WEBCONFIG
-    ret = rbusEvent_UnsubscribeEx(rrdRbusHandle, subscriptions, 3);
-#else
-    ret = rbusEvent_UnsubscribeEx(rrdRbusHandle, subscriptions, 2);
-#endif
-#endif
-
     if (ret != 0)
     {
-        RDK_LOG(RDK_LOG_ERROR, LOG_REMDEBUG,"[%s:%d]: RBUS Unsubscribe EventHandler for RRD failed!!! \n",__FUNCTION__, __LINE__);
+        RDK_LOG(RDK_LOG_ERROR, LOG_REMDEBUG, "[%s:%d]: RBUS Unsubscribe EventHandler for RRD failed!!! \n", __FUNCTION__, __LINE__);
         return ret;
     }
 
@@ -757,13 +649,13 @@ bool has_direct_commands(cJSON *category)
  */
 char* read_profile_json_file(const char* filename, long* file_size)
 {
-    if (filename == NULL || file_size == NULL) {
-        RDK_LOG(RDK_LOG_ERROR, LOG_REMDEBUG, "[%s:%d]: filename or file_size is NULL\n", __FUNCTION__, __LINE__);
+    if (file_size == NULL) {
+        RDK_LOG(RDK_LOG_ERROR, LOG_REMDEBUG, "[%s:%d]: file_size is NULL\n", __FUNCTION__, __LINE__);
         return NULL;
     }
 
     *file_size = 0;
-    FILE *fp = rrd_open_profile_file(filename);
+    FILE *fp = fopen(filename, "rb");
     if (!fp) {
         RDK_LOG(RDK_LOG_ERROR, LOG_REMDEBUG, "[%s:%d]: Unable to read profile file from %s\n", __FUNCTION__, __LINE__, filename);
         return NULL;
