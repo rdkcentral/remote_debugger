@@ -77,13 +77,14 @@ def test_remote_debugger_trigger_event():
     assert PARSE_JSON in grep_rrdlogs(PARSE_JSON)
 
     if '.' in ISSUE_STRING:
-        ISSUE_NODE, ISSUE_SUBNODE = ISSUE_STRING.split('.')
+        ISSUE_NODE, ISSUE_SUBNODE = ISSUE_STRING.split('.',1)
     else:
-        node = ISSUE_STRING
-        subnode = None
+        ISSUE_NODE = ISSUE_STRING
+        ISSUE_SUBNODE = None
 
     ISSUE_FOUND = f"Issue Data Node: {ISSUE_NODE} and Sub-Node: {ISSUE_SUBNODE} found in Static JSON File /etc/rrd/remote_debugger.json"
-
+    assert ISSUE_FOUND in grep_rrdlogs(ISSUE_FOUND)
+    
     DIR_CREATION = "Creating Directory"
     assert DIR_CREATION in grep_rrdlogs(DIR_CREATION)
 
@@ -170,43 +171,38 @@ def test_remotedebugger_upload_report():
     UPLOAD_SUCCESS = "Debug Information Report upload Success"
     UPLOAD_FAILURE = "Debug Information Report upload Failed"
     
-    if UPLOAD_SUCCESS in grep_rrdlogs(UPLOAD_SUCCESS):
-        print("Upload successful - validating success path logs")
-        
-        # On success, check for cleanup logs
+    try:
+        success_log = grep_rrdlogs(UPLOAD_SUCCESS)
+        failure_log = grep_rrdlogs(UPLOAD_FAILURE)
+
+        assert UPLOAD_SUCCESS in success_log, (
+            "Upload failed or success log not found. "
+            f"Failure log: {failure_log}"
+        )
+
         REMOVING_REPORT = "Removing uploaded report"
-        assert REMOVING_REPORT in grep_rrdlogs(REMOVING_REPORT), "Missing report removal log"
-        
-        # Check for orchestration exit
+        assert REMOVING_REPORT in grep_rrdlogs(REMOVING_REPORT), (
+            "Missing report removal log"
+        )
+
         ORCHESTRATE_EXIT = "Exit"
-        assert ORCHESTRATE_EXIT in grep_rrdlogs(ORCHESTRATE_EXIT), "Missing orchestration exit log"
-        
-    elif UPLOAD_FAILURE in grep_rrdlogs(UPLOAD_FAILURE):
-        print("Upload failed - validating failure path logs")
-        # On failure, cleanup still happens but with different flow
-        
-    else:
-        # Check legacy log messages for backward compatibility
-        LEGACY_SUCCESS = "RRD Upload Script Execution Success"
-        LEGACY_FAILURE = "RRD Upload Script Execution Failure"
-        
-        if LEGACY_SUCCESS in grep_rrdlogs(LEGACY_SUCCESS):
-            print("Legacy upload success log found")
-        elif LEGACY_FAILURE in grep_rrdlogs(LEGACY_FAILURE):
-            print("Legacy upload failure log found")
-        else:
-            print("Warning: No upload status logs found")
-    
-    # Verify that the upload orchestration completed
-    ORCHESTRATE_LOGS_PRESENT = (
-        "Logging ready" in grep_rrdlogs("Logging ready") and
-        "Configuration loaded" in grep_rrdlogs("Configuration loaded")
-    )
-    assert ORCHESTRATE_LOGS_PRESENT, "Upload orchestration did not execute properly"
-    
-    print("Upload report validation completed")
-    
-    # Cleanup
-    remove_logfile()
-    remove_outdir_contents(OUTPUT_DIR)
-    kill_rrd()
+        assert ORCHESTRATE_EXIT in grep_rrdlogs(ORCHESTRATE_EXIT), (
+            "Missing orchestration exit log"
+        )
+
+        LOGGING_READY = "Logging ready"
+        assert LOGGING_READY in grep_rrdlogs(LOGGING_READY), (
+            "Missing logging ready log"
+        )
+
+        CONFIG_LOADED = "Configuration loaded"
+        assert CONFIG_LOADED in grep_rrdlogs(CONFIG_LOADED), (
+            "Missing configuration loaded log"
+        )
+
+        print("Upload success and cleanup logs validated")
+
+    finally:
+        remove_logfile()
+        remove_outdir_contents(OUTPUT_DIR)
+        kill_rrd()
