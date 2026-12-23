@@ -351,10 +351,19 @@ bool executeCommands(issueData *cmdinfo)
             {
                 RDK_LOG(RDK_LOG_INFO,LOG_REMDEBUG,"[%s:%d]: No MACRO found, proceeding with commands:%s \n",__FUNCTION__,__LINE__,cmdData->command);
             }
-
-            strncpy(finalOutFile, dirname, strlen(dirname) + 1);
+            /*Prevents truncation of long paths*/
+			if (strlen(dirname) + strlen(RRD_OUTPUT_FILE) + 2 > sizeof(finalOutFile))
+            {
+                  RDK_LOG(RDK_LOG_ERROR, LOG_REMDEBUG, "%s", "Output file path exceeds buffer size\n");
+                  free(cmdData->rfcvalue);
+                  free(cmdData->command);
+                  free(cmdData);
+                  return false;
+            }
+            strncpy(finalOutFile, dirname, sizeof(finalOutFile) - 1);
+            finalOutFile[sizeof(finalOutFile) - 1] = '\0';
             strncat(finalOutFile,"/", sizeof(finalOutFile) - strlen(finalOutFile) - 1);
-            strncat(finalOutFile,RRD_OUTPUT_FILE, strlen(RRD_OUTPUT_FILE) + 1);
+            strncat(finalOutFile,RRD_OUTPUT_FILE, sizeof(finalOutFile) - strlen(finalOutFile) - 1);
 
             /* Open debug_output.txt file*/
             filePointer = fopen(finalOutFile, "w+");

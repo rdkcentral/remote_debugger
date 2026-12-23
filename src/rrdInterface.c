@@ -265,7 +265,8 @@ void webconfigFrameworkInit()
     blobRegInfo *blobData;
     blobData = (blobRegInfo*) malloc( sizeof(blobRegInfo));
     memset(blobData, 0, sizeof(blobRegInfo));
-    strncpy( blobData->subdoc_name, sub_doc, strlen(sub_doc) + 1);
+    strncpy( blobData->subdoc_name, sub_doc, sizeof(blobData->subdoc_name) - 1);
+    blobData->subdoc_name[sizeof(blobData->subdoc_name) - 1] = '\0';
 
     register_sub_docs(blobData, 1 /*SubDoc Count*/, NULL, NULL);
 }
@@ -390,7 +391,8 @@ void _rdmDownloadEventHandler(rbusHandle_t handle, rbusEvent_t const* event, rbu
     {
         return;
     }
-    strncpy(pkg_name, RDM_PKG_PREFIX, strlen(RDM_PKG_PREFIX) + 1);
+    strncpy(pkg_name, RDM_PKG_PREFIX, len - 1);
+    pkg_name[len - 1] = '\0';
     strncat(pkg_name, issue, len - strlen(RDM_PKG_PREFIX) - 1);
     RDK_LOG(RDK_LOG_DEBUG,LOG_REMDEBUG,"[%s:%d]: pkg_name : [%s]\n",  __FUNCTION__, __LINE__, pkg_name);
 

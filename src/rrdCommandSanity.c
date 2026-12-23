@@ -19,6 +19,7 @@
 
 #include "rrdCommandSanity.h"
 #include <ctype.h>
+#include <stdint.h>
 
 /*
  * @function updateBackgroundCmd
@@ -66,12 +67,27 @@ char *replaceRRDLocation(char* commandStr, char* dirLocation)
     char *tempptr = NULL;
     size_t deflen = 0, dirlen = 0, cmdlen = 0;
     size_t datalen = 0,skiplen = 0;
-    int cnt = 0;
+    size_t cnt = 0;
 
+    if (commandStr == NULL)
+    {
+        return NULL; 
+    }
+    if (dirLocation == NULL)
+    {
+        free(commandStr);
+        return NULL;
+    }
     cmdlen = strlen(commandStr);
     deflen = strlen(DEFAULT_DIR);
     dirlen = strlen(dirLocation);
 
+    if (deflen == 0 || cmdlen == SIZE_MAX)
+    {
+        free(commandStr);
+        return NULL;
+    }
+    
     RDK_LOG(RDK_LOG_DEBUG,LOG_REMDEBUG,"[%s:%d]: Command to be replaced: %s \n",__FUNCTION__,__LINE__,commandStr);
     iterptr = commandStr;
     while (NULL != (matchptr = strstr(iterptr, DEFAULT_DIR)))
@@ -80,26 +96,65 @@ char *replaceRRDLocation(char* commandStr, char* dirLocation)
         iterptr = matchptr + deflen;
     }
 
-    datalen = cmdlen + cnt * (dirlen - deflen);
-    data = (char *) malloc( sizeof(char) * (datalen + 1) ); // allocate memory for updating directory location for MACRO commands
-
-    if (data != NULL)
+    if (dirlen >= deflen)
     {
+       size_t diff = dirlen - deflen;
+
+       if (cnt > 0 && diff > (SIZE_MAX - cmdlen - 1) / cnt)
+       {
+           free(commandStr);
+           return NULL;
+       }
+
+       datalen = cmdlen + cnt * diff;
+     } 
+     else
+     {
+       datalen = cmdlen - (size_t)cnt * (deflen - dirlen);
+     }
+ 
+     data = malloc(datalen + 1); // allocate memory for updating directory location for MACRO commands
+
+    if (data == NULL)
+    {
+        free(commandStr);
+        return NULL;
+    }
         tempptr = data;
         iterptr = commandStr;
 
-        while (NULL != (matchptr = strstr(iterptr, DEFAULT_DIR)))
+        while ((matchptr = strstr(iterptr, DEFAULT_DIR)) != NULL)
         {
-            skiplen = matchptr - iterptr;
-            strncpy(tempptr, iterptr, skiplen);
-            tempptr += skiplen;
-            strncpy(tempptr, dirLocation, dirlen);
-            tempptr += dirlen;
+             skiplen = (size_t)(matchptr - iterptr);
 
-            iterptr = matchptr + deflen;
-        }
-        strcpy(tempptr, iterptr);
-    }
+           if (skiplen > (size_t)(data + datalen - tempptr) ||
+               dirlen > (size_t)(data + datalen - tempptr) - skiplen)
+           {
+               free(data);
+               free(commandStr);
+               return NULL;
+           }
+
+    memcpy(tempptr, iterptr, skiplen);
+    tempptr += skiplen;
+
+    memcpy(tempptr, dirLocation, dirlen);
+    tempptr += dirlen;
+
+    iterptr = matchptr + deflen;
+}
+
+size_t remaining = strlen(iterptr);
+size_t available = (size_t)(data + datalen + 1 - tempptr);
+
+if (remaining >= available)
+{
+    free(data);
+    free(commandStr);
+    return NULL;
+}
+
+    memcpy(tempptr, iterptr, remaining + 1);
     RDK_LOG(RDK_LOG_DEBUG,LOG_REMDEBUG,"[%s:%d]: Command to be executed: %s \n",__FUNCTION__,__LINE__,data);
     free(commandStr); // free old command received with MACRO
     commandStr = (char *) data; // Update new command to the argument
