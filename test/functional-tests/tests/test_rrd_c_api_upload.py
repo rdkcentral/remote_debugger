@@ -18,6 +18,9 @@
 ##########################################################################
 
 from helper_functions import *
+import subprocess
+
+RRD_API_TEST = "./rrd_upload_api_test"
 
 def test_check_remote_debugger_config_file():
     config_file_path = JSON_FILE
@@ -206,3 +209,41 @@ def test_remotedebugger_upload_report():
         remove_logfile()
         remove_outdir_contents(OUTPUT_DIR)
         kill_rrd()
+        
+def call_rrd_upload_api(upload_dir, issue_type):
+    result = subprocess.run(
+        [RRD_API_TEST, upload_dir, issue_type],
+        capture_output=True,
+        text=True,
+        timeout=60
+    )
+
+    assert result.returncode == 0, (
+        f"C API test executable failed: {result.stderr}"
+    )
+
+    for line in result.stdout.splitlines():
+        if line.startswith("RRD_API_RETURN_CODE="):
+            return int(line.split("=", 1)[1])
+
+    raise AssertionError(
+        f"C API return code not found: {result.stdout}"
+    )
+
+
+def test_rrd_upload_null_directory():
+    ret = call_rrd_upload_api("NULL", "TEST_ISSUE")
+    assert ret == 1, f"Expected error code 1, got {ret}"
+
+
+def test_rrd_upload_null_issue_type():
+    ret = call_rrd_upload_api(OUTPUT_DIR, "NULL")
+    assert ret == 1, f"Expected error code 1, got {ret}"
+
+
+def test_rrd_upload_nonexistent_directory():
+    ret = call_rrd_upload_api(
+        "/tmp/rrd_nonexistent_directory",
+        "TEST_ISSUE"
+    )
+    assert ret == 6, f"Expected error code 6, got {ret}"
